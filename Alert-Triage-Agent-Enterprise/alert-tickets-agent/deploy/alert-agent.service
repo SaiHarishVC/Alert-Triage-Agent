@@ -1,0 +1,32 @@
+# Alert Triage Agent - systemd unit (always-on Linux service)
+#
+# Install (as root), after the code lives in /opt/alert-agent with its venv:
+#   cp deploy/alert-agent.service /etc/systemd/system/alert-agent.service
+#   mkdir -p /etc/alert-agent && cp deploy/env.example /etc/alert-agent/env
+#   nano /etc/alert-agent/env           # put the real secrets here
+#   chmod 600 /etc/alert-agent/env
+#   systemctl daemon-reload
+#   systemctl enable --now alert-agent
+#   systemctl status alert-agent        # should say active (running)
+#   journalctl -u alert-agent -f        # watch the live log
+
+[Unit]
+Description=Alert Triage Agent (mailbox -> Jira/ServiceNow triage)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=alertagent
+Group=alertagent
+WorkingDirectory=/opt/alert-agent
+EnvironmentFile=/etc/alert-agent/env
+ExecStart=/opt/alert-agent/.venv/bin/python -m agent.main --config config.yaml --loop --interval 60
+Restart=always
+RestartSec=15
+# hardening (optional but recommended)
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
