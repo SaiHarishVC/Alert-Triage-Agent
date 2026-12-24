@@ -1,0 +1,42 @@
+# Local testing config — talks to the in-memory mock servers (mock/ folder).
+# No real credentials needed; the mocks accept admin/admin.
+
+log_level: INFO
+
+email:
+  source: spool
+  spool_dir: spool
+  processed_dir: spool/processed
+
+fingerprint:
+  mode: smart
+
+triage:
+  min_comment_interval_minutes: 0   # comment on every duplicate (demo mode)
+  auto_resolve_on_resolved: true    # the demo shows the full lifecycle incl. auto-resolve
+
+trackers:
+  jira:
+    enabled: true
+    url: http://127.0.0.1:5001
+    user: admin
+    token: admin
+    project_key: ALERT
+    issue_type: Incident
+    closed_states: [Resolved, Closed, Done]
+
+  servicenow:
+    enabled: true
+    url: http://127.0.0.1:5002
+    user: admin
+    password: admin
+    table: incident
+    comment_field: work_notes
+    resolve_state: "6"
+    closed_states: [Resolved, Closed, Canceled]
+
+notify:
+  teams_webhook_url: http://127.0.0.1:5003/webhook
+
+state:
+  db_path: data/mock_state.db

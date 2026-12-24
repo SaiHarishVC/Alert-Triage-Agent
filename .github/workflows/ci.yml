@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run the 26-check end-to-end suite (mock Jira / ServiceNow / SolarWinds / Teams)
+        run: python tests/test_flow.py
+      - name: Smoke-test the Microsoft Foundry HTTP API wrapper
+        run: python verify_api.py
+      - name: Quick storm load test (85 emails, zero loss/dupes asserted)
+        run: python tools/load_test.py --alerts 40 --dups 1 --resolves 5
