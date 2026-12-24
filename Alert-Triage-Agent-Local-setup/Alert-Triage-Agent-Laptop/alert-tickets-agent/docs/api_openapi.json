@@ -1,0 +1,120 @@
+{
+  "openapi": "3.0.2",
+  "info": {
+    "title": "Alert Triage Agent API",
+    "version": "1.0.0",
+    "description": "Files Azure Monitor alerts into Jira / ServiceNow / SolarWinds with fingerprint deduplication. Import this spec into Microsoft Foundry (or any OpenAPI-aware orchestrator) as a custom action: the agent creates a ticket on the first alert, comments on repeats, posts a RESOLVED comment on resolution and never closes tickets by default."
+  },
+  "servers": [
+    { "url": "https://YOUR-HOST:8080", "description": "Where you run: python -m agent.api --config config.yaml --port 8080" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Required when AGENT_API_KEY is set on the server."
+      }
+    },
+    "schemas": {
+      "AlertInput": {
+        "type": "object",
+        "required": ["rule", "resource"],
+        "properties": {
+          "rule": { "type": "string", "description": "Azure Monitor alert rule name, e.g. 'High CPU utilization'" },
+          "resource": { "type": "string", "description": "Target resource name, e.g. 'VM-WEB-01'" },
+          "resource_id": { "type": "string", "description": "Full Azure resource ID" },
+          "condition": { "type": "string", "description": "Trigger condition, e.g. 'Percentage CPU GreaterThan 90'" },
+          "severity": { "type": "string", "description": "e.g. 'Sev 3'" },
+          "state": { "type": "string", "enum": ["fired", "resolved"], "default": "fired" },
+          "fired_time": { "type": "string", "description": "When the alert fired/resolved" },
+          "description": { "type": "string", "description": "Extra alert details" },
+          "message_id": { "type": "string", "description": "Unique caller-side id; the agent processes each id at most once" },
+          "subject": { "type": "string" },
+          "body": { "type": "string" },
+          "sender": { "type": "string" }
+        }
+      },
+      "TriageResult": {
+        "type": "object",
+        "properties": {
+          "fingerprint": { "type": "string", "description": "Dedup key (sha1 of rule+resource)" },
+          "results": {
+            "type": "object",
+            "description": "Per-tracker decision, e.g. {\"jira\": {\"action\": \"created\", \"ticket\": \"ALERT-6\"}}",
+            "additionalProperties": { "type": "object" }
+          }
+        }
+      }
+    }
+  },
+  "security": [{ "ApiKeyAuth": [] }],
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness + enabled trackers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string" },
+                    "trackers": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/triage": {
+      "post": {
+        "summary": "Triage one alert (JSON)",
+        "description": "Create / comment / resolved-note decisions per enabled tracker. Send the same message_id only once; send state=resolved when Azure resolves the alert.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AlertInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Triage decisions",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriageResult" } } }
+          },
+          "400": { "description": "Invalid payload" },
+          "401": { "description": "Missing or wrong X-API-Key" }
+        }
+      }
+    },
+    "/triage/email": {
+      "post": {
+        "summary": "Triage one raw Azure alert email (.eml)",
+        "description": "Body: JSON {\"eml\": \"...\"} or the raw EML text. Parsed exactly like a mailbox email, so the same fingerprinting and dedup apply.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": { "eml": { "type": "string", "description": "Full raw email (headers + body)" } },
+                "required": ["eml"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Triage decisions",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriageResult" } } }
+          },
+          "400": { "description": "Unparseable email" },
+          "401": { "description": "Missing or wrong X-API-Key" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+# =============================================================================
+# Alert Triage Agent — FREE LAPTOP TEST config
+#
+# Free setup (see LAPTOP-Free-Setup-Guide):
+#   mailbox   : your free Gmail (or iCloud) account with an app password
+#   jira      : Jira Cloud FREE plan  -> https://YOURSITE.atlassian.net
+#   servicenow: Personal Developer Instance (PDI) -> https://devXXXXX.service-now.com
+#               (or set servicenow.enabled: false to test Jira-only)
+# Secrets go into environment variables, never into this file:
+#   JIRA_API_TOKEN, SNOW_PASSWORD, IMAP_PASSWORD
+# =============================================================================
+
+log_level: INFO
+# log_file: logs/agent.log            # optional extra log file
+
+email:
+  source: imap                        # first try? set to "spool" and use tools/send_test_alerts.py --spool
+  spool_dir: spool
+  processed_dir: spool/processed
+  mark_seen: true
+  allowed_senders: [azure-noreply@microsoft.com, sai.business.1225@gmail.com]
+                                      # fetch/process mail from THESE senders only - the search runs
+                                      # server-side, so other mail is never even downloaded. The test
+                                      # tool AND real Azure Monitor alerts both send from this address.
+                                      # Hand-writing emails from another mailbox? Add that address too,
+                                      # or use ["@yourco.com"] for a whole domain. Empty [] = accept all.
+  max_emails: 50                      # process at most N new emails per poll cycle; the rest wait
+                                      # for the next cycle (60 s later) - one run can never balloon
+  imap:
+    require_unseen: false        # add under email: imap:
+    host: imap.gmail.com              # Gmail | iCloud: imap.mail.me.com | office later: outlook.office365.com
+    port: 993
+    mailbox: INBOX
+    user: sai.business.1225@gmail.com # <-- CHANGE: your free mailbox address
+    password_env: IMAP_PASSWORD       # app password (16 chars), NOT your normal password.
+                                      # Easiest: skip env vars - put IMAP_PASSWORD=... into a .env
+                                      # file next to this config (agent + test tool read it automatically)
+    timeout: 30                       # socket timeout (seconds) - the run never hangs on a dead server
+    since_days: 2                     # only poll mail newer than N days: skips a big old unread backlog.
+                                      # Raise it if the agent will be off for longer than that.
+
+fingerprint:
+  mode: smart                         # smart = alert rule + resource | subject = email subject
+
+triage:
+  min_comment_interval_minutes: 10    # duplicates inside this window bump a counter silently
+  auto_resolve_on_resolved: false 
+trackers:
+  jira:
+    enabled: true
+    url: https://az-jira.atlassian.net/  # <-- CHANGE: shown when you created the free site
+    user: sai.business.1225@gmail.com     # <-- CHANGE: the Atlassian account email (same Gmail is fine)
+    token_env: JIRA_API_TOKEN             # API token from id.atlassian.com
+    project_key: ALERT                    # <-- CHANGE: your project key (ALERT is a good choice)
+    issue_type: Task                      # free team-managed projects offer Task/Bug/Story - a type
+                                          # your project does NOT have causes Jira 400 on create.
+                                          # Company instances usually accept Incident instead.
+    closed_states: [Resolved, Closed, Done]
+                                          # Team-managed projects: use [Done] here!
+
+  servicenow:
+    enabled: true                          # false = Jira-only test
+    url: https://dev513779.service-now.com/ # <-- CHANGE: your PDI URL from developer.servicenow.com
+    user: admin                            # PDI admin account
+    password_env: SNOW_PASSWORD            # the password you set on the PDI page
+    table: incident
+    comment_field: work_notes
+    resolve_state: "6"
+    close_code: "Resolved by caller"       # data policies reject state-only resolves (403 Data
+                                           # Policy Exception). If yours still 403s, check your
+                                           # instance's accepted values: System Definition >
+                                           # Choice Lists -> table incident, element close_code.
+    close_notes: "Auto-resolved by Alert Triage Agent."
+    closed_states: [Resolved, Closed, Canceled]
+
+notify:
+  teams_webhook_url: ""               # skip Teams in the laptop test
+
+state:
+  db_path: data/agent_state.db

@@ -1,0 +1,101 @@
+# =============================================================================
+# Alert Triage Agent — production config template
+#
+# Enable only the trackers you want (enabled: true / false to skip a system).
+# Secrets are read from environment variables (never commit them).
+# =============================================================================
+
+log_level: INFO
+# log_file: logs/agent.log          # optional extra log file
+
+email:
+  source: imap                     # imap (production mailbox) | spool (.eml folder)
+  spool_dir: spool                 # used when source: spool
+  processed_dir: spool/processed
+  mark_seen: true
+  allowed_senders: [azure-noreply@microsoft.com]
+                                   # fetch/process mail from THESE senders only - the IMAP search runs
+                                   # server-side, so nothing else is even downloaded. Azure Monitor's
+                                   # standard sender is azure-noreply@microsoft.com; send one test
+                                   # alert and copy the actual From address if yours differs
+                                   # (e.g. ["azure-noreply@microsoft.com", "@yourco.com"]).
+                                   # Empty [] = accept from anyone.
+  max_emails: 50                  # process at most N new emails per poll cycle; the rest wait for
+                                  # the next cycle - a sudden storm cannot balloon a single run
+  imap:
+    host: outlook.office365.com    # or imap.gmail.com / your Exchange server
+    port: 993
+    mailbox: INBOX
+    user: alerts-agent@contoso.com # mailbox that receives the Azure Monitor alerts
+    password_env: IMAP_PASSWORD    # app password / mailbox password in this env var.
+                                   # Alternative: put IMAP_PASSWORD=... into a .env file next to
+                                   # this config (agent reads it automatically; real env vars win)
+    timeout: 30                    # socket timeout (seconds) - the run never hangs on a dead server
+    since_days: 2                  # only poll mail newer than N days: a huge unread backlog is
+                                   # skipped, not scanned. Raise it if the agent may be off longer.
+    require_unseen: false          # false = fetch alert mail even if a colleague already READ it
+                                   # (Message-ID dedup prevents double handling) - right for a
+                                   # shared office mailbox. true = only UNSEEN mail.
+
+fingerprint:
+  mode: smart                      # smart = alert rule + resource | subject = email subject
+
+triage:
+  min_comment_interval_minutes: 10 # duplicates inside this window bump a counter silently
+  auto_resolve_on_resolved: false  # [Resolved] email -> post a RESOLVED comment, ticket stays
+                                   # OPEN for a human to close. true = also close it automatically.
+
+trackers:
+  # every tracker lives in its own folder agent/trackers/<name>/ - set enabled: false
+  # to skip one (an org with a different ITSM copies agent/trackers/template/ instead)
+  solarwinds:
+    enabled: false                  # SolarWinds Service Desk (SWSD) - flip to true + set token
+    url: https://api.samanage.com   # US | https://apieu.samanage.com (EU) | https://apiau.samanage.com (APJ)
+    token_env: SOLARWINDS_TOKEN     # admin JWT: Setup > Users & Groups > Users > Generate JSON Web Token
+    priority: High                  # optional - name or numeric id (account-specific)
+    requester_email: itsm@contoso.com
+    closed_states: [Resolved, Closed]
+    resolve_state: Resolved         # only used with triage.auto_resolve_on_resolved: true
+  jira:
+    enabled: true                  # set false to skip Jira entirely
+    url: https://yourco.atlassian.net
+    user: you@yourco.com           # Atlassian account email
+    token_env: JIRA_API_TOKEN      # API token (id.atlassian.com) in this env var
+    project_key: ALERT
+    issue_type: Incident           # MUST be a type the project actually offers (Incident, Task,
+                                   # Bug...) - an invalid type is rejected with Jira 400 on create
+    closed_states: [Resolved, Closed, Done]   # recurrence on these -> NEW ticket
+
+  servicenow:
+    enabled: true                  # set false to skip ServiceNow entirely
+    url: https://yourco.service-now.com
+    user: svc.alert.agent          # service account with incident write access
+    password_env: SNOW_PASSWORD
+    table: incident
+    comment_field: work_notes      # work_notes (internal) or comments (customer visible)
+    resolve_state: "6"             # state used when auto-resolving on [Resolved] email
+    close_code: "Resolved by caller"   # data policies reject state-only resolves (403 Data Policy
+                                       # Exception). If yours 403s, check sys_choice (table=incident,
+                                       # element=close_code) and use exactly that value here.
+    close_notes: "Auto-resolved by Alert Triage Agent."
+    closed_states: [Resolved, Closed, Canceled]
+
+notify:
+  teams_webhook_url: ""            # or set TEAMS_WEBHOOK_URL env var; empty = disabled
+
+retry:
+  attempts: 3                      # retries per tracker API call on TRANSIENT failures
+                                   # (timeouts, connection errors, 5xx, 429) - exponential
+                                   # backoff with jitter. 401/403/400 fail fast (need a human).
+                                   # 1 = no retry. An alert whose tracker still fails is
+                                   # retried whole on the next cycle; after 3 failed cycles
+                                   # it is dead-lettered (logged as CRITICAL, marked read).
+  base_seconds: 1.0                # first retry ~1s, then 2s, 4s... (jittered)
+  max_seconds: 20.0                # backoff ceiling per wait
+
+state:
+  db_path: data/agent_state.db
+  retention_days: 90               # prune processed-Message-ID bookkeeping older than N days
+                                   # (daily, automatic) - keeps the state DB small forever.
+                                   # Ticket rows are NEVER pruned: they are the audit trail.
+                                   # 0 = keep everything.

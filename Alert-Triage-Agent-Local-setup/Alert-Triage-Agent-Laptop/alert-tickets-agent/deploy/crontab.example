@@ -1,0 +1,7 @@
+# Alert Triage Agent - run one pass every minute (Linux/macOS scheduler)
+# Install: crontab -e   then paste the line below (adjust the path).
+# Logs accumulate in logs/agent.log - create the folder first: mkdir -p logs
+#
+# Prefer a real service? Use deploy/alert-agent.service (systemd) instead.
+
+* * * * * cd /opt/alert-agent && ./.venv/bin/python -m agent.main --config config.yaml >> logs/agent.log 2>&1

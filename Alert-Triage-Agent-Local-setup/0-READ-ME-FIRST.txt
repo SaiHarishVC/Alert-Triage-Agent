@@ -1,0 +1,27 @@
+ALERT TRIAGE AGENT - LAPTOP (FREE) PACKAGE
+==========================================
+
+Open this file, then do exactly this:
+
+1. Open  LAPTOP-Free-Setup-Guide.pdf  (works on Windows and Mac).
+2. Part A first: 15 minutes, no accounts - until you see
+   "RESULT: 26/26 checks passed". The robot is then proven good.
+3. Parts F1-F6: free Jira site, free ServiceNow instance (or skip it),
+   free Gmail mailbox, then let the robot turn fake Azure alerts into
+   real tickets - $0 total.
+
+Folder guide
+------------
+LAPTOP-Free-Setup-Guide.pdf .......... the step-by-step guide (start here!)
+alert-tickets-agent\ ................. the robot program (you will work here)
+alert-tickets-agent\config.free.yaml . settings template for the free test
+alert-tickets-agent\tools\send_test_alerts.py - sends Azure-look test emails
+alert-tickets-agent\tests\test_flow.py ....... automatic test (Part A, step 6)
+alert-tickets-agent\docs\ ............ architecture diagrams (PNG)
+
+When the laptop test passes, take Alert-Triage-Agent-ENTERPRISE.zip to the office.
+
+Diagrams (also openable directly, no program needed):
+Architecture-Diagram.png ............ the production architecture picture
+Dispatcher-Decision-Flow.png ........ what the robot does with each alert
+(same two pictures are printed inside the setup guide PDF, page 3)
